@@ -1,5 +1,5 @@
 /* Service worker: يشغّل البرنامج أوفلاين */
-const CACHE = 'mahalati-v6';
+const CACHE = 'mahalati-v7';
 const ASSETS = [
   './', './index.html', './style.css', './app.bundle.js', './manifest.webmanifest', './icon.svg'
 ];
