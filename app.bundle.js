@@ -2726,7 +2726,11 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var id = el.getAttribute('data-id');
     var c = S().customers.find(function (x) { return x.id === id; });
     if (!c) return;
-    if (!confirm('تحذف العميل "' + c.name + '"؟')) return;
+    var bal = C.num(c.balance);
+    var q = bal > 0
+      ? 'العميل "' + c.name + '" عليه ' + C.fmt(bal) + '.\nلو حذفته المديونية دي هتضيع ومش هتقدر ترجعها.\nمتأكد إنك عايز تحذفه؟'
+      : 'تحذف العميل "' + c.name + '"؟';
+    if (!confirm(q)) return;
     S().customers = S().customers.filter(function (x) { return x.id !== id; });
     App.refresh(); App.go('customers'); toast('اتحذف');
   };
@@ -3004,6 +3008,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     App.modal('أمر صيانة جديد', h);
   };
   App.actions['do-repair'] = function () {
+    if (!(val('rp-cust') || '').trim()) { toast('اكتب اسم العميل', true); return; }
     var r = C.addRepair(S(), {
       customer: val('rp-cust'), phone: val('rp-phone'), device: val('rp-device'),
       fault: val('rp-fault'), price: C.num(val('rp-price'))
@@ -3094,6 +3099,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   /* ---------- reports ---------- */
   App.views.reports = function () {
     var r = repRange();
+    var badRange = !!(r[0] && r[1] && r[0] > r[1]);
     var rep = C.reports(S(), r[0], r[1]);
     var h = '';
     h += '<div class="chips">';
@@ -3105,6 +3111,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       h += '<div class="card tight"><div class="two"><div class="field" style="margin:0"><label>من</label><input type="date" id="rep-from" data-input="rep-from" value="' + ui.reportFrom + '"></div>' +
         '<div class="field" style="margin:0"><label>إلى</label><input type="date" id="rep-to" data-input="rep-to" value="' + ui.reportTo + '"></div></div></div>';
     }
+    if (badRange) h += '<div class="card tight"><div class="tiny" style="color:#ff9aa2">التاريخ «من» بعد التاريخ «إلى» — الأرقام تحت هتكون صفر. عدّل الفترة.</div></div>';
     h += '<div class="hero"><div class="hero-label">صافي الربح — ' + (r[0] ? C.fmtDate(new Date(r[0] + 'T12:00:00').getTime()) : 'البداية') + ' إلى ' + (r[1] ? C.fmtDate(new Date(r[1] + 'T12:00:00').getTime()) : 'النهاردة') + '</div>' +
       '<div class="hero-value mono">' + C.fmt0(rep.netProfit) + ' <small>' + esc(S().settings.currency) + '</small></div>' +
       '<div class="hero-row"><div class="hero-kpi">مبيعات<b>' + C.fmt0(rep.netSales) + '</b></div>' +
