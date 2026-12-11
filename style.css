@@ -272,7 +272,7 @@ input[type=file]::file-selector-button{background:var(--surface2);color:var(--go
   border-radius:10px;padding:9px 12px;margin-inline-end:10px;font-family:inherit;font-size:12px;cursor:pointer}
 
 /* اختيار ملف بشكل الثيم بدون نص إنجليزي */
-.file-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+input.file-hidden{position:fixed;top:0;left:0;width:1px;height:1px;min-width:0;opacity:0;pointer-events:none;border:0;padding:0;margin:0;clip-path:inset(50%);overflow:hidden}
 .file-pick{display:block;text-align:center;cursor:pointer;margin-top:6px}
 
 /* الفاتورة: التاريخ والساعة ما يتقصوش على أي مقاس */
