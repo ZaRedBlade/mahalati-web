@@ -26,14 +26,15 @@
 </defs></svg>
 <header class="appbar">
   <div class="wrap appbar-in">
-    <div class="brand">
+    <button class="brand" data-act="go" data-to="home" title="الرئيسية" aria-label="الرئيسية">
       <div id="brand-mark" class="brand-mark">م</div>
       <div class="brand-txt">
         <div id="brand-name" class="brand-name">Ahmed Fayez</div>
         <div id="brand-sub" class="brand-sub">محاسبة المحل</div>
       </div>
-    </div>
+    </button>
     <div class="appbar-spacer"></div>
+    <button class="icon-btn" data-act="go" data-to="home" title="الرئيسية" aria-label="الرئيسية"><svg class="ico"><use href="#i-home"/></svg></button>
     <button class="icon-btn" data-act="go" data-to="reports" title="التقارير" aria-label="التقارير"><svg class="ico"><use href="#i-chart"/></svg></button>
     <button class="icon-btn" data-act="go" data-to="settings" title="الإعدادات" aria-label="الإعدادات"><svg class="ico"><use href="#i-settings"/></svg></button>
   </div>
@@ -352,6 +353,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   'use strict';
 
   var DEV = 'mhl.web.device';
+  var SEEN = 'mhl.web.seen';
   var LIC = 'mhl.web.key';
   var LAST = 'mhl.web.checked';
   var PRODUCTS = ['mahalati', 'ahmedfayez'];
@@ -440,6 +442,19 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     return Promise.resolve(sha256Sync(bytes));
   }
 
+  /* ---------- تاريخ اليوم (بيمنع تمديد الترخيص بترجيع ساعة الجهاز) ---------- */
+  function isoDay(d) {
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+  function today() {
+    var dev = isoDay(new Date());
+    var seen = lsGet(SEEN);
+    if (seen && dev < seen) return seen;   // الساعة رجعت لورا → بنحسب بآخر تاريخ اتشاف
+    if (seen !== dev) lsSet(SEEN, dev);
+    return dev;
+  }
+
   /* ---------- كود الجهاز ---------- */
   var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   function base32(bytes) {
@@ -468,7 +483,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (!global.MHLVerify || !global.MHLVerify.checkKey) {
       return { ok: false, code: 'internal', reason: 'مشكلة في التحقق — حدّث الصفحة' };
     }
-    var r = global.MHLVerify.checkKey(key, { machineCode: M.code, products: PRODUCTS });
+    var r = global.MHLVerify.checkKey(key, { machineCode: M.code, products: PRODUCTS, today: today() });
     if (r && r.ok && r.expiry && r.expiry !== 'never') {
       var p = String(r.expiry).split('-');
       var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
@@ -513,7 +528,9 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '<div class="card lic-card">';
     h += '<div class="lic-label">عندك نسخة احتياطية؟</div>';
     h += '<div class="tiny">لو غيّرت الموبايل أو بياناتك اتمسحت، استرجع نسختك الأول وبعدين فعّل البرنامج.</div>';
-    h += '<input type="file" id="lic-imp" class="lic-file" accept="application/json,.json">';
+    h += '<input type="file" id="lic-imp" class="file-hidden" accept="application/json,.json">';
+    h += '<label for="lic-imp" class="btn ghost file-pick">اختار ملف النسخة</label>';
+    h += '<div class="tiny" id="lic-imp-name">مفيش ملف مختار</div>';
     h += '<div id="lic-imp-msg" class="lic-msg"></div>';
     h += '</div>';
     h += '<div class="card lic-card">';
@@ -568,7 +585,10 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   document.addEventListener('change', function (ev) {
     var el = ev.target;
     if (!el || el.id !== 'lic-imp') return;
-    importBackup(el.files && el.files[0]);
+    var nm = document.getElementById('lic-imp-name');
+    var f = el.files && el.files[0];
+    if (nm && f) nm.textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' ك.ب';
+    importBackup(f);
   });
 
   /* ---------- إعادة الفحص ---------- */
@@ -605,6 +625,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     lockHTML: lockHTML,
     importBackup: importBackup,
     _machineCodeFor: machineCodeFor,
+    today: today,
     _sha256Sync: sha256Sync,
     _base32: base32
   };
@@ -695,9 +716,13 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     });
     return r2(t);
   }
+  function lowStockLimit(state, p) {
+    var own = num(p && p.lowStock);
+    if (own > 0) return own;
+    return num(state.settings.lowStock) || 3;
+  }
   function lowStock(state) {
-    var lim = num(state.settings.lowStock) || 3;
-    return state.products.filter(function (p) { return availableQty(p) <= lim; });
+    return state.products.filter(function (p) { return availableQty(p) <= lowStockLimit(state, p); });
   }
   function addProduct(state, data) {
     var p = {
@@ -757,6 +782,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     });
     sub = r2(sub); cost = r2(cost);
     var disc = r2(discount);
+    if (disc < 0) disc = 0;
+    if (disc > sub) disc = sub;
     var total = r2(sub - disc);
     return { subtotal: sub, discount: disc, total: total, cost: cost, profit: r2(total - cost) };
   }
@@ -766,6 +793,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var lines = (opts.lines || []).filter(function (l) { return num(l.qty) > 0; });
     if (!lines.length) throw new Error('الفاتورة فاضية');
     var t = saleTotals(lines, opts.discount);
+    if (r2(opts.discount) > t.subtotal) throw new Error('الخصم أكبر من إجمالي الفاتورة');
     var payment = opts.payment === 'visa' ? 'visa' : (opts.payment === 'credit' ? 'credit' : 'cash');
     if (payment === 'credit' && !opts.customerId) throw new Error('الآجل لازم عميل');
     var paid = payment === 'credit' ? r2(opts.paid) : t.total;
@@ -827,15 +855,37 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   }
 
   /* ---------- المرتجعات ---------- */
+  function returnedQty(state, saleId, lineIndex) {
+    return (state.returns || []).reduce(function (a, r) {
+      if (r.saleId !== saleId || num(r.lineIndex) !== num(lineIndex)) return a;
+      return a + num(r.qty);
+    }, 0);
+  }
+  function returnsForSale(state, saleId) {
+    return (state.returns || []).filter(function (r) { return r.saleId === saleId; })
+      .reduce(function (a, r) { return a + num(r.amount); }, 0);
+  }
+  /* الباقي الحقيقي على الفاتورة: الإجمالي ناقص المدفوع وناقص المرتجعات */
+  function saleNetDue(state, sale) {
+    if (!sale) return 0;
+    var net = num(sale.total) - num(sale.paid) - returnsForSale(state, sale.id);
+    return r2(net > 0 ? net : 0);
+  }
+
   function makeReturn(state, opts) {
     var sale = state.sales.find(function (s) { return s.id === opts.saleId; });
     if (!sale) throw new Error('الفاتورة مش موجودة');
     var idx = num(opts.lineIndex);
     var line = sale.lines[idx];
     if (!line) throw new Error('السطر مش موجود');
+    var already = returnedQty(state, sale.id, idx);
+    var left = r2(num(line.qty) - already);
+    if (left <= 0) throw new Error('السطر ده اترجع بالكامل');
     var qty = Math.max(1, Math.round(num(opts.qty) || 1));
-    if (qty > line.qty) qty = line.qty;
+    if (qty > left) qty = left;
     var amount = r2(num(opts.amount) || num(line.price) * qty);
+    var lineLeft = r2(num(line.price) * left);
+    if (amount > lineLeft) amount = lineLeft;
     var mode = opts.mode === 'debt' ? 'debt' : 'cash';
     var ret = {
       id: uid(), ts: opts.ts || Date.now(), saleId: sale.id, saleNo: sale.no,
@@ -971,6 +1021,9 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (!r) throw new Error('أمر الصيانة مش موجود');
     var amt = r2(amount);
     if (amt <= 0) throw new Error('المبلغ لازم يكون أكبر من صفر');
+    var remaining = r2(num(r.price) - num(r.paid));
+    if (remaining <= 0) throw new Error('أمر الصيانة متحصّل بالكامل');
+    if (amt > remaining) amt = remaining;
     r.paid = r2(num(r.paid) + amt);
     state.cash.push({ id: uid(), ts: Date.now(), box: 'repair', type: 'in', amount: amt, label: 'صيانة #' + r.no, ref: r.id });
     return r;
@@ -1000,16 +1053,20 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     state.transfers.push(t);
     return t;
   }
-  function settleTransfer(state, id, amount, dir) {
+  function settleTransfer(state, id, amount) {
     var t = state.transfers.find(function (x) { return x.id === id; });
     if (!t) throw new Error('التحويل مش موجود');
-    var amt = r2(amount);
+    var remaining = r2(num(t.amount) - num(t.paid));
+    if (remaining <= 0) throw new Error('التحويل مسدد بالكامل');
+    var amt = r2(Math.abs(num(amount)) || remaining);
     if (amt <= 0) throw new Error('المبلغ لازم يكون أكبر من صفر');
+    if (amt > remaining) amt = remaining;
     t.paid = r2(num(t.paid) + amt);
-    var out = t.kind === 'receivable' ? (dir === 'in') : (dir !== 'out');
+    // فلوس عند الناس (receivable) بتتحصّل = دخل الخزنة، واللي علينا (payable) بنسدده = خارج من الخزنة
+    var moneyIn = t.kind === 'receivable';
     state.cash.push({
-      id: uid(), ts: Date.now(), box: 'main', type: out ? 'in' : 'out', amount: amt,
-      label: (out ? 'قبض ' : 'سداد ') + t.name, ref: t.id
+      id: uid(), ts: Date.now(), box: 'main', type: moneyIn ? 'in' : 'out', amount: amt,
+      label: (moneyIn ? 'قبض ' : 'سداد ') + t.name, ref: t.id
     });
     if (num(t.paid) >= num(t.amount)) t.settledAt = Date.now();
     return t;
@@ -1041,7 +1098,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     returns.forEach(function (r) { retTotal += num(r.amount); retCost += num(r.cost); });
     var expTotal = expenses.reduce(function (a, e) { return a + num(e.amount); }, 0);
     var repairRevenue = repairs.reduce(function (a, r) { return a + num(r.paid); }, 0);
-    var repairDue = repairs.reduce(function (a, r) { return a + (num(r.price) - num(r.paid)); }, 0);
+    var repairDue = repairs.filter(function (r) { return r.status !== 'done'; })
+      .reduce(function (a, r) { return a + (num(r.price) - num(r.paid)); }, 0);
 
     var netSales = r2(salesTotal - retTotal);
     var netCost = r2(salesCost - retCost);
@@ -1049,14 +1107,29 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var netProfit = r2(grossProfit + repairRevenue - expTotal);
 
     var best = {};
+    function bestRow(name, pid) {
+      var k = pid || ('n:' + name);
+      if (!best[k]) best[k] = { name: name, qty: 0, revenue: 0, profit: 0 };
+      return best[k];
+    }
     sales.forEach(function (s) {
+      // الخصم بيتوزع على السطور بنسبة قيمتها، عشان الإيراد يطابق إجمالي الفاتورة
+      var factor = num(s.subtotal) > 0 ? (num(s.total) / num(s.subtotal)) : 1;
       s.lines.forEach(function (l) {
-        var k = l.pid || ('n:' + l.name);
-        if (!best[k]) best[k] = { name: l.name, qty: 0, revenue: 0, profit: 0 };
-        best[k].qty += num(l.qty);
-        best[k].revenue += lineTotal(l);
-        best[k].profit += num(l.price) * num(l.qty) - num(l.cost) * num(l.qty);
+        var row = bestRow(l.name, l.pid);
+        var rev = r2(lineTotal(l) * factor);
+        row.qty += num(l.qty);
+        row.revenue += rev;
+        row.profit += r2(rev - num(l.cost) * num(l.qty));
       });
+    });
+    returns.forEach(function (r) {
+      var sale = state.sales.find(function (x) { return x.id === r.saleId; });
+      var line = sale && sale.lines[num(r.lineIndex)];
+      var row = bestRow(r.name, line ? line.pid : null);
+      row.qty -= num(r.qty);
+      row.revenue -= num(r.amount);
+      row.profit -= r2(num(r.amount) - num(r.cost));
     });
     var bestList = Object.keys(best).map(function (k) { return best[k]; })
       .sort(function (a, b) { return b.qty - a.qty; }).slice(0, 10);
@@ -1086,17 +1159,27 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
 
   function dayStats(state, day) {
     var s = state.sales.filter(function (x) { return dayISO(new Date(x.ts)) === day; });
+    var rets = (state.returns || []).filter(function (r) { return dayISO(new Date(r.ts)) === day; });
     var total = s.reduce(function (a, x) { return a + num(x.total); }, 0);
     var profit = s.reduce(function (a, x) { return a + num(x.profit); }, 0);
+    var retAmount = rets.reduce(function (a, r) { return a + num(r.amount); }, 0);
+    var retProfit = rets.reduce(function (a, r) { return a + (num(r.amount) - num(r.cost)); }, 0);
     var exp = state.expenses.filter(function (e) { return dayISO(new Date(e.ts)) === day; })
       .reduce(function (a, e) { return a + num(e.amount); }, 0);
-    return { count: s.length, total: r2(total), profit: r2(profit), expenses: r2(exp), net: r2(profit - exp) };
+    var netProfit = r2(profit - retProfit);
+    return {
+      count: s.length, total: r2(total - retAmount), gross: r2(total), returns: r2(retAmount),
+      profit: netProfit, grossProfit: r2(profit), expenses: r2(exp), net: r2(netProfit - exp)
+    };
   }
   function monthStats(state, ym) {
     var s = state.sales.filter(function (x) { return monthISO(new Date(x.ts)) === ym; });
+    var rets = (state.returns || []).filter(function (r) { return monthISO(new Date(r.ts)) === ym; });
     var total = s.reduce(function (a, x) { return a + num(x.total); }, 0);
     var profit = s.reduce(function (a, x) { return a + num(x.profit); }, 0);
-    return { count: s.length, total: r2(total), profit: r2(profit) };
+    var retAmount = rets.reduce(function (a, r) { return a + num(r.amount); }, 0);
+    var retProfit = rets.reduce(function (a, r) { return a + (num(r.amount) - num(r.cost)); }, 0);
+    return { count: s.length, total: r2(total - retAmount), profit: r2(profit - retProfit), returns: r2(retAmount) };
   }
 
   var Core = {
@@ -1109,6 +1192,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     addCashMove: addCashMove, cashBalance: cashBalance, cashDay: cashDay,
     addExpense: addExpense, addRepair: addRepair, payRepair: payRepair, deliverRepair: deliverRepair,
     addTransfer: addTransfer, settleTransfer: settleTransfer,
+    returnedQty: returnedQty, returnsForSale: returnsForSale, saleNetDue: saleNetDue,
+    lowStockLimit: lowStockLimit,
     reports: reports, dayStats: dayStats, monthStats: monthStats, inRange: inRange
   };
 
@@ -1273,6 +1358,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   /* ---------- invoice markup ---------- */
   function invHTML(sale) {
     var st = S.settings;
+    var netDue = C.saleNetDue(S, sale);
     var rows = sale.lines.map(function (l, i) {
       return '<tr><td>' + (i + 1) + '</td><td>' + esc(l.name) +
         (l.imei ? '<div style="font-size:10px;color:#555">IMEI: ' + esc(l.imei) + '</div>' : '') +
@@ -1297,7 +1383,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '<div class="tot"><span>طريقة الدفع</span><span>' + payTxt + '</span></div>';
     if (sale.payment === 'credit') {
       h += '<div class="tot"><span>مدفوع</span><span>' + C.fmt(sale.paid) + '</span></div>';
-      h += '<div class="tot"><span>الباقي</span><span>' + C.fmt(sale.due) + '</span></div>';
+      h += '<div class="tot"><span>الباقي</span><span>' + C.fmt(netDue) + '</span></div>';
     }
     h += '</div>';
     if (st.footer) h += '<div class="foot">' + esc(st.footer) + '</div>';
@@ -1305,13 +1391,30 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     return h;
   }
 
-  function printInvoice(sale) {
+  var PRINT_SIZES = {
+    '80': { label: 'رول 80 مم', css: '@page{size:80mm auto;margin:5mm} #print-area .inv{width:70mm;font-size:11px}' },
+    '58': { label: 'رول 58 مم', css: '@page{size:58mm auto;margin:3mm} #print-area .inv{width:52mm;font-size:9.5px}' },
+    'a4': { label: 'ورق A4', css: '@page{size:A4;margin:12mm} #print-area .inv{width:100%;font-size:13px}' }
+  };
+  function printInvoice(sale, size) {
+    size = PRINT_SIZES[size] ? size : '80';
     var area = document.getElementById('print-area');
     area.innerHTML = invHTML(sale);
+    var tag = document.getElementById('print-size-style');
+    if (!tag) { tag = document.createElement('style'); tag.id = 'print-size-style'; document.head.appendChild(tag); }
+    tag.textContent = PRINT_SIZES[size].css;
     setTimeout(function () {
       window.print();
       setTimeout(function () { area.innerHTML = ''; }, 800);
     }, 60);
+  }
+  function askPrint(sale) {
+    var h = '<div class="tiny" style="margin-bottom:10px">مقاس الطباعة</div><div class="row-btns" style="flex-direction:column">';
+    ['80', '58', 'a4'].forEach(function (k) {
+      h += '<button class="btn" data-act="do-print" data-id="' + sale.id + '" data-size="' + k + '">' + PRINT_SIZES[k].label + '</button>';
+    });
+    h += '</div>';
+    modal('طباعة فاتورة #' + sale.no, h);
   }
 
   function drawInvoice(sale) {
@@ -1381,7 +1484,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (sale.discount > 0) { total('الإجمالي قبل الخصم', C.fmt(sale.subtotal)); total('الخصم', '- ' + C.fmt(sale.discount)); }
     total('الإجمالي', C.fmt(sale.total) + ' ' + st.currency, true);
     total('طريقة الدفع', sale.payment === 'credit' ? 'آجل' : (sale.payment === 'visa' ? 'فيزا' : 'كاش'));
-    if (sale.payment === 'credit') { total('مدفوع', C.fmt(sale.paid)); total('الباقي', C.fmt(sale.due)); }
+    if (sale.payment === 'credit') { total('مدفوع', C.fmt(sale.paid)); total('الباقي', C.fmt(C.saleNetDue(S, sale))); }
     if (st.footer) {
       x.font = '14px ' + F; x.fillStyle = '#777'; x.textAlign = 'center';
       x.fillText(st.footer, W / 2, y + 14);
@@ -1446,7 +1549,12 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     settings: 'الإعدادات', more: 'كل الأقسام', invoice: 'فاتورة'
   };
 
-  var TABS = { home: 'home', sell: 'sell', quick: 'sell', inventory: 'inventory', product: 'inventory', reports: 'reports', invoice: 'reports' };
+  var TABS = {
+    home: 'home', sell: 'sell', quick: 'sell', inventory: 'inventory', product: 'inventory',
+    reports: 'reports', invoice: 'reports',
+    cash: 'more', expenses: 'more', repairs: 'more', transfers: 'more', customers: 'more',
+    credit: 'more', settings: 'more', backup: 'more'
+  };
 
   function route() {
     if (!S) return;
@@ -1514,6 +1622,14 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       h += '</div></div>';
     }
 
+    var lastB = S.settings.lastBackupAt || 0;
+    var daysSince = lastB ? Math.floor((Date.now() - lastB) / 86400000) : -1;
+    if (daysSince < 0 || daysSince >= 7) {
+      h += '<div class="card tight"><button class="item" data-act="go" data-to="backup">' +
+        '<div class="item-main"><div class="item-t">' + (daysSince < 0 ? 'خد نسخة احتياطية' : 'بقالك ' + daysSince + ' يوم من غير نسخة') + '</div>' +
+        '<div class="item-s">البيانات على الجهاز — النسخة بتحميك لو الموبايل اتغير أو البيانات اتمسحت</div></div>' +
+        '<div class="item-v">نسخة</div></button></div>';
+    }
     h += '<div class="sect-title">الأقسام</div><div class="grid">';
     var tiles = [
       ['sell', 'receipt', 'فاتورة بيع'], ['quick', 'bolt', 'بيع سريع'], ['inventory', 'box', 'المخزن'],
@@ -1561,6 +1677,15 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   actions.go = function (el) { go(el.getAttribute('data-to')); };
   actions['modal-close'] = function () { closeModal(); };
   actions['modal-bg'] = function (el, ev) { if (ev.target === el) closeModal(); };
+  actions['print-inv'] = function (el) {
+    var sale = S.sales.find(function (x) { return x.id === el.getAttribute('data-id'); });
+    if (sale) askPrint(sale);
+  };
+  actions['do-print'] = function (el) {
+    var sale = S.sales.find(function (x) { return x.id === el.getAttribute('data-id'); });
+    closeModal();
+    if (sale) printInvoice(sale, el.getAttribute('data-size'));
+  };
   actions['lic-copy'] = function () {
     var code = global.Lic ? global.Lic.code : '';
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1646,7 +1771,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     esc: esc, money: money, ico: ico, val: val, numv: numv, toast: toast,
     modal: modal, closeModal: closeModal, go: go, render: render, route: route,
     refresh: refresh, save: save, views: views, actions: actions,
-    invHTML: invHTML, printInvoice: printInvoice, shareInvoiceImage: shareInvoiceImage
+    invHTML: invHTML, printInvoice: printInvoice, askPrint: askPrint, shareInvoiceImage: shareInvoiceImage
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
@@ -1709,6 +1834,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       } else {
         h += '<div class="qty"><button data-act="qty" data-i="' + i + '" data-d="-1">−</button><span>' + l.qty + '</span><button data-act="qty" data-i="' + i + '" data-d="1">+</button></div>';
       }
+      h += '<button class="icon-btn" data-act="edit-price" data-i="' + i + '" title="تعديل السعر">✎</button>';
       h += '<button class="icon-btn" data-act="rm-line" data-i="' + i + '" title="مسح">✕</button>';
       h += '</div>';
     });
@@ -1721,7 +1847,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var h = '<div class="total-bar">';
     h += '<div class="total-line"><span>الإجمالي قبل الخصم</span><span class="mono">' + C.fmt(t.subtotal) + '</span></div>';
     h += '<div class="two" style="margin:9px 0">';
-    h += '<div class="field" style="margin:0"><label>خصم</label><input id="disc" data-input="disc" type="number" inputmode="decimal" min="0" value="' + (ui.discount || '') + '" placeholder="0"></div>';
+    h += '<div class="field" style="margin:0"><label>خصم</label><input id="disc" data-input="disc" type="number" inputmode="decimal" min="0" max="' + t.subtotal + '" value="' + (ui.discount || '') + '" placeholder="0"></div>';
     h += '<div class="field" style="margin:0"><label>الإجمالي بعد الخصم</label><div class="total-pill mono" id="grand">' + C.fmt(t.total) + ' ' + esc(S().settings.currency) + '</div></div>';
     h += '</div>';
     h += '<div class="field" style="margin:0 0 9px"><label>طريقة الدفع</label><div class="seg">' +
@@ -1789,7 +1915,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '</div>';
     h += '<div class="card"><div class="card-h"><h3>تفاصيل</h3></div>';
     h += '<div class="tiny">الربح من الفاتورة: <b style="color:#7de0b0">' + money(sale.profit) + '</b></div>';
-    if (sale.payment === 'credit') h += '<div class="tiny" style="margin-top:4px">آجل — مدفوع ' + money(sale.paid) + ' · الباقي ' + money(sale.due) + '</div>';
+    if (sale.payment === 'credit') h += '<div class="tiny" style="margin-top:4px">آجل — مدفوع ' + money(sale.paid) + ' · الباقي ' + money(C.saleNetDue(S(), sale)) + '</div>';
     if (sale.customerId) h += '<div class="row-btns"><button class="btn dark sm" data-act="go-customer" data-id="' + sale.customerId + '">حساب العميل</button></div>';
     h += '</div>';
     h += '<div class="row-btns"><button class="btn dark" data-act="go" data-to="reports">رجوع للتقارير</button></div>';
@@ -1907,6 +2033,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var pay = ui.pay;
     var customerId = pay === 'credit' ? (document.getElementById('cust') ? val('cust') : '') : '';
     if (pay === 'credit' && !customerId) return toast('الآجل لازم عميل — اختار عميل', true);
+    var sub = C.saleTotals(ui.cart, 0).subtotal;
+    if (C.num(ui.discount) > sub) return toast('الخصم أكبر من إجمالي الفاتورة', true);
     var sale;
     try {
       sale = C.makeSale(st, {
@@ -1948,9 +2076,27 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     afterSale(sale);
   };
 
+  App.actions['edit-price'] = function (el) {
+    var i = C.num(el.getAttribute('data-i'));
+    var l = ui.cart[i];
+    if (!l) return;
+    var h = '<div class="tiny" style="margin-bottom:10px">' + App.esc(l.name) + ' — السعر الأصلي ' + C.fmt(l.price) + '</div>' +
+      '<div class="field"><label>السعر الجديد</label><input id="ep-price" type="number" inputmode="decimal" min="0" value="' + l.price + '"></div>' +
+      '<button class="btn" data-act="do-edit-price" data-i="' + i + '">حفظ السعر</button>';
+    App.modal('تعديل سعر السطر', h);
+  };
+  App.actions['do-edit-price'] = function (el) {
+    var i = C.num(el.getAttribute('data-i'));
+    var l = ui.cart[i];
+    if (!l) return;
+    var v = C.num(App.val('ep-price'));
+    if (v < 0) return App.toast('السعر مش صح', true);
+    l.price = C.r2(v);
+    App.closeModal(); App.render();
+  };
   App.actions['print-inv'] = function (el) {
     var sale = S().sales.find(function (s) { return s.id === el.getAttribute('data-id'); });
-    if (sale) App.printInvoice(sale);
+    if (sale) App.askPrint(sale);
   };
   App.actions['share-inv'] = function (el) {
     var sale = S().sales.find(function (s) { return s.id === el.getAttribute('data-id'); });
@@ -2133,7 +2279,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       h += '<div class="list">';
       sales.forEach(function (s) {
         h += '<button class="item" data-act="open-invoice" data-id="' + s.id + '"><div class="item-main">' +
-          '<div class="item-t">فاتورة #' + s.no + '</div><div class="item-s">' + C.fmtDT(s.ts) + (s.due > 0 ? ' · باقي ' + C.fmt(s.due) : '') + '</div></div>' +
+          '<div class="item-t">فاتورة #' + s.no + '</div><div class="item-s">' + C.fmtDT(s.ts) + (C.saleNetDue(S(), s) > 0 ? ' · باقي ' + C.fmt(C.saleNetDue(S(), s)) : '') + '</div></div>' +
           '<div class="item-v">' + C.fmt(s.total) + '</div></button>';
       });
       h += '</div>';
@@ -2642,8 +2788,9 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   App.actions['pay-repair'] = function (el) {
     var r = S().repairs.find(function (x) { return x.id === el.getAttribute('data-id'); });
     if (!r) return;
-    var h = '<div class="tiny" style="margin-bottom:10px">الباقي: <b>' + money(C.num(r.price) - C.num(r.paid)) + '</b></div>' +
-      '<div class="field"><label>المبلغ المحصّل</label><input id="pr-amt" type="number" inputmode="decimal" value="' + (C.num(r.price) - C.num(r.paid)) + '"></div>' +
+    var rest = C.r2(C.num(r.price) - C.num(r.paid));
+    var h = '<div class="tiny" style="margin-bottom:10px">الباقي: <b>' + money(rest) + '</b> (السعر ' + money(r.price) + ' — المدفوع ' + money(r.paid) + ')</div>' +
+      '<div class="field"><label>المبلغ المحصّل</label><input id="pr-amt" type="number" inputmode="decimal" min="0" max="' + rest + '" value="' + rest + '"></div>' +
       '<button class="btn" data-act="do-pay-repair" data-id="' + r.id + '">تحصيل</button>';
     App.modal('تحصيل صيانة #' + r.no, h);
   };
@@ -2819,7 +2966,10 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '</div>';
     h += '<div class="card"><div class="card-h"><h3>استعادة</h3></div>';
     h += '<div class="tiny">اختار ملف النسخة — البيانات الحالية هتتبدل باللي في الملف.</div>';
-    h += '<div class="field" style="margin-top:10px"><input type="file" id="imp-file" data-input="import" accept="application/json,.json"></div>';
+    h += '<div class="field" style="margin-top:10px">' +
+      '<input type="file" id="imp-file" class="file-hidden" data-input="import" accept="application/json,.json">' +
+      '<label for="imp-file" class="btn ghost file-pick">اختار ملف النسخة</label>' +
+      '<div class="tiny" id="imp-name">مفيش ملف مختار</div></div>';
     h += '<div id="snap-box">' + snapshotHTML() + '</div>';
     h += '</div>';
     h += '<div class="card"><div class="card-h"><h3>البيانات الحالية</h3></div>';
@@ -2891,11 +3041,17 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   };
   App.actions['backup-save'] = function () {
     download(fileName(), stateJSON());
+    S().settings.lastBackupAt = Date.now();
+    App.refresh();
     toast('اتنزلت النسخة');
   };
   App.actions['backup-share'] = function () {
     shareFile(fileName(), stateJSON(), 'application/json', 'نسخة محلّي').then(function (r) {
-      if (r === 'downloaded') toast('اتنزلت النسخة');
+      if (r === 'shared' || r === 'downloaded') {
+        S().settings.lastBackupAt = Date.now();
+        App.refresh();
+        if (r === 'downloaded') toast('اتنزلت النسخة');
+      }
     });
   };
   App.actions['backup-snap'] = function () {
@@ -2995,6 +3151,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
         });
       });
     } else if (which === 'import') {
+      var nm = document.getElementById('imp-name');
+      if (nm) nm.textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' ك.ب';
       readFile(f, function (text) {
         var st;
         try { st = JSON.parse(text); } catch (e) { return toast('الملف مش نسخة صالحة', true); }
