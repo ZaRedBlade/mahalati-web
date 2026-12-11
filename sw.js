@@ -1,5 +1,5 @@
-/* Service worker: يشغّل البرنامج أوفلاين (v17) */
-const CACHE = 'mahalati-v17';
+/* Service worker: يشغّل البرنامج أوفلاين (v18) */
+const CACHE = 'mahalati-v18';
 const ASSETS = ['./', './index.html', './style.css', './app.bundle.js', './manifest.webmanifest', './icon.svg'];
 
 /* نسخة نظيفة: ما نسمحش بتخزين رد محوَّل (redirect) لأنه بيكسر التنقّل بـ ERR_FAILED */
