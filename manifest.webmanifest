@@ -1,0 +1,21 @@
+{
+  "name": "محلّي — محاسبة محل الموبايلات",
+  "short_name": "محلّي",
+  "description": "برنامج محاسبة لمحلات الموبايلات: بيع، مخزن بالـIMEI، آجل، صيانة، خزنة، تقارير. شغال أوفلاين والبيانات على الجهاز.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar-EG",
+  "background_color": "#0B0B0F",
+  "theme_color": "#0B0B0F",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
