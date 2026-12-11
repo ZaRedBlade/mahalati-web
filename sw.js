@@ -1,21 +1,34 @@
-/* Service worker: يشغّل البرنامج أوفلاين */
-const CACHE = 'mahalati-v13';
-const ASSETS = [
-  './', './index.html', './style.css', './app.bundle.js', './manifest.webmanifest', './icon.svg'
-];
+/* Service worker: يشغّل البرنامج أوفلاين (v14) */
+const CACHE = 'mahalati-v14';
+const ASSETS = ['./', './index.html', './style.css', './app.bundle.js', './manifest.webmanifest', './icon.svg'];
+
+/* نسخة نظيفة: ما نسمحش بتخزين رد محوَّل (redirect) لأنه بيكسر التنقّل بـ ERR_FAILED */
+async function clean(res) {
+  if (!res || !res.ok || res.redirected || res.type === 'opaqueredirect') return null;
+  const body = await res.clone().blob();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => self.skipWaiting())
-  );
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    for (const a of ASSETS) {
+      try {
+        const r = await fetch(a, { cache: 'reload', redirect: 'follow' });
+        const s = await clean(r);
+        if (s) await c.put(a, s);
+      } catch (err) {}
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (e) => {
@@ -24,22 +37,39 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) {
-        // حدّث النسخة في الخلفية
-        fetch(req).then((res) => {
-          if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
-        }).catch(() => {});
-        return hit;
+  /* التنقّل: الشبكة الأول، والكاش لو مفيش نت */
+  if (req.mode === 'navigate') {
+    e.respondWith((async () => {
+      try {
+        const r = await fetch(req, { redirect: 'follow' });
+        const s = await clean(r);
+        if (s) { const c = await caches.open(CACHE); await c.put('./index.html', s.clone()); return s; }
+        return r;
+      } catch (err) {
+        const hit = await caches.match('./index.html', { ignoreSearch: true });
+        if (hit) return hit;
+        return new Response('<h1>أوفلاين</h1>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
-      return fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => caches.match('./index.html'));
-    })
-  );
+    })());
+    return;
+  }
+
+  /* باقي الملفات: الكاش الأول + تحديث في الخلفية */
+  e.respondWith((async () => {
+    const hit = await caches.match(req, { ignoreSearch: true });
+    if (hit) {
+      fetch(req).then(async (res) => { const s = await clean(res); if (s) { const c = await caches.open(CACHE); c.put(req, s); } }).catch(() => {});
+      return hit;
+    }
+    try {
+      const res = await fetch(req);
+      const s = await clean(res);
+      if (s) { const c = await caches.open(CACHE); c.put(req, s); }
+      return res;
+    } catch (err) {
+      const fb = await caches.match('./index.html', { ignoreSearch: true });
+      if (fb) return fb;
+      return new Response('', { status: 504 });
+    }
+  })());
 });
