@@ -1227,6 +1227,23 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     }
     return true;
   }
+  /* تحقق صارم من المبالغ: أرقام موجبة بس، بدون فواصل ولا حروف، وبحد أقصى معقول */
+  var MAX_MONEY = 1000000;
+  function moneyStrict(raw, opts) {
+    opts = opts || {};
+    var str = String(raw == null ? '' : raw).trim();
+    if (!str) {
+      if (opts.allowEmpty) return { ok: true, value: 0 };
+      return { ok: false, reason: 'اكتب المبلغ' };
+    }
+    if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(str)) return { ok: false, reason: 'اكتب رقم صحيح بدون فواصل أو حروف' };
+    var v = Number(str);
+    if (!isFinite(v) || v < 0) return { ok: false, reason: 'رقم غير صالح' };
+    var max = opts.max || MAX_MONEY;
+    if (v > max) return { ok: false, reason: 'الرقم أكبر من الحد الأقصى ' + fmt(max) };
+    return { ok: true, value: r2(v) };
+  }
+
   /* تعديل تاريخ عملية بعد الحفظ + ترحيل حركات الخزنة المرتبطة بيها */
   function editDate(state, kind, id, ts) {
     ts = Number(ts);
@@ -1355,7 +1372,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     addTransfer: addTransfer, settleTransfer: settleTransfer,
     returnedQty: returnedQty, returnsForSale: returnsForSale, saleNetDue: saleNetDue,
     lowStockLimit: lowStockLimit, applyCollection: applyCollection, reconcileDebts: reconcileDebts,
-    reports: reports, editDate: editDate, dayStats: dayStats, monthStats: monthStats, inRange: inRange
+    reports: reports, editDate: editDate, moneyStrict: moneyStrict, MAX_MONEY: MAX_MONEY, dayStats: dayStats, monthStats: monthStats, inRange: inRange
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
@@ -2280,7 +2297,12 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var pay = val('q-pay');
     var customerId = pay === 'credit' ? val('q-cust') : '';
     if (!name) return toast('اكتب اسم الصنف', true);
-    if (price <= 0) return toast('اكتب السعر', true);
+    var qpv = C.moneyStrict(val('q-price'));
+    if (!qpv.ok) return toast('السعر: ' + qpv.reason, true);
+    if (qpv.value <= 0) return toast('اكتب السعر', true);
+    var qcv = C.moneyStrict(val('q-cost'), { allowEmpty: true });
+    if (!qcv.ok) return toast('التكلفة: ' + qcv.reason, true);
+    price = qpv.value; cost = qcv.value;
     if (pay === 'credit' && !customerId) return toast('الآجل لازم عميل', true);
     var sale;
     try {
@@ -2307,9 +2329,9 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var i = C.num(el.getAttribute('data-i'));
     var l = ui.cart[i];
     if (!l) return;
-    var v = C.num(App.val('ep-price'));
-    if (v < 0) return App.toast('السعر مش صح', true);
-    l.price = C.r2(v);
+    var chk = C.moneyStrict(App.val('ep-price'));
+    if (!chk.ok) return App.toast('السعر: ' + chk.reason, true);
+    l.price = chk.value;
     App.closeModal(); App.render();
   };
   App.actions['print-inv'] = function (el) {
@@ -2590,17 +2612,33 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var kind = val('n-kind');
     var name = (val('n-name') || '').trim();
     if (!name) return toast('اكتب اسم الصنف', true);
+    var pv = C.moneyStrict(val('n-price'), { allowEmpty: true });
+    if (!pv.ok) return toast('سعر البيع: ' + pv.reason, true);
+    var cv = C.moneyStrict(val('n-cost'), { allowEmpty: true });
+    if (!cv.ok) return toast('التكلفة: ' + cv.reason, true);
     var p = C.addProduct(st, {
-      name: name, kind: kind, price: C.num(val('n-price')), cost: C.num(val('n-cost')),
+      name: name, kind: kind, price: pv.value, cost: cv.value,
       category: (val('n-cat') || '').trim() || (kind === 'phone' ? 'موبايلات' : 'إكسسوارات'),
       qty: C.num(val('n-qty')), lowStock: C.num(val('n-low'))
     });
     if (kind === 'phone') {
       var lines = (val('n-imeis') || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      var badLine = '';
       var units = lines.map(function (l) {
-        var parts = l.split(/[,;\t]/);
-        return { imei: (parts[0] || '').trim(), cost: parts[1] ? C.num(parts[1]) : p.cost, seller: (val('n-seller') || '').trim(), source: val('n-source') };
+        var parts = l.split(/[,;\t]/).map(function (x) { return x.trim(); });
+        if (parts.length > 2 || parts.some(function (x) { return !x; })) {
+          badLine = 'السطر "' + l + '": اكتب IMEI,التكلفة بس — من غير فواصل جوه الأرقام';
+          return null;
+        }
+        var cost = p.cost;
+        if (parts[1]) {
+          var chk = C.moneyStrict(parts[1]);
+          if (!chk.ok) { badLine = 'السطر "' + l + '": ' + chk.reason; return null; }
+          cost = chk.value;
+        }
+        return { imei: (parts[0] || '').trim(), cost: cost, seller: (val('n-seller') || '').trim(), source: val('n-source') };
       });
+      if (badLine) return toast(badLine, true);
       C.addPhoneUnits(st, p.id, units);
     }
     App.closeModal();
@@ -2614,9 +2652,13 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (!p) return;
     var name = (val('e-name') || '').trim();
     if (!name) return toast('اكتب اسم الصنف', true);
+    var epv = C.moneyStrict(val('e-price'), { allowEmpty: true });
+    if (!epv.ok) return toast('سعر البيع: ' + epv.reason, true);
+    var ecv = C.moneyStrict(val('e-cost'), { allowEmpty: true });
+    if (!ecv.ok) return toast('التكلفة: ' + ecv.reason, true);
     p.name = name;
-    p.price = C.r2(C.num(val('e-price')));
-    p.cost = C.r2(C.num(val('e-cost')));
+    p.price = epv.value;
+    p.cost = ecv.value;
     p.category = (val('e-cat') || '').trim();
     p.lowStock = C.num(val('e-low'));
     App.refresh();
@@ -2651,14 +2693,26 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (!p) return;
     var lines = (val('u-imeis') || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
     if (!lines.length) return toast('اكتب IMEI واحد على الأقل', true);
+    var bad = '';
     var units = lines.map(function (l) {
-      var parts = l.split(/[,;\t]/);
+      var parts = l.split(/[,;\t]/).map(function (x) { return x.trim(); });
+      if (parts.length > 2 || parts.some(function (x) { return !x; })) {
+        bad = 'السطر "' + l + '": اكتب IMEI,التكلفة بس — من غير فواصل جوه الأرقام';
+        return null;
+      }
+      var cost = p.cost;
+      if (parts[1]) {
+        var chk = C.moneyStrict(parts[1]);
+        if (!chk.ok) { bad = 'السطر "' + l + '": ' + chk.reason; return null; }
+        cost = chk.value;
+      }
       return {
-        imei: (parts[0] || '').trim(), cost: parts[1] ? C.num(parts[1]) : p.cost,
+        imei: (parts[0] || '').trim(), cost: cost,
         seller: (val('u-seller') || '').trim(), source: val('u-source'),
         note: (val('u-note') || '').trim(), box: document.getElementById('u-box').checked
       };
     });
+    if (bad) return toast(bad, true);
     var added = C.addPhoneUnits(S(), p.id, units);
     App.closeModal();
     App.refresh();
