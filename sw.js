@@ -1,9 +1,9 @@
 /* Service worker: يشغّل البرنامج أوفلاين */
-const CACHE = 'mahalati-v4';
+const CACHE = 'mahalati-v5';
 const ASSETS = [
   './', './index.html', './style.css', './core.js', './db.js', './app.js',
   './app-sell.js', './app-stock.js', './app-money.js', './app-report.js',
-  './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
+  './manifest.webmanifest', './icon.svg'
 ];
 
 self.addEventListener('install', (e) => {
