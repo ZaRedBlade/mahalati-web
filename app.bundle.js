@@ -1752,6 +1752,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   views.home = function () {
     var today = C.dayISO();
     var d = C.dayStats(S, today);
+    var repDay = C.reports(S, today, today); /* نفس حساب التقارير: مبيعات − مرتجعات + صيانة − مصاريف */
     var m = C.monthStats(S, C.monthISO());
     var low = C.lowStock(S);
     var debts = C.totalDebts(S);
@@ -1762,7 +1763,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '<div class="hero-value mono">' + C.fmt0(d.total) + ' <small>' + esc(S.settings.currency) + '</small></div>';
     h += '<div class="hero-row">';
     h += '<div class="hero-kpi">فواتير<b>' + d.count + '</b></div>';
-    h += '<div class="hero-kpi">ربح النهاردة<b>' + C.fmt0(d.profit) + '</b></div>';
+    h += '<div class="hero-kpi">صافي ربح النهاردة<b>' + C.fmt0(repDay.netProfit) + '</b></div>';
     h += '<div class="hero-kpi">الشهر<b>' + C.fmt0(m.total) + '</b></div>';
     h += '<div class="hero-kpi">في الدرج<b>' + C.fmt0(C.cashBalance(S, 'main')) + '</b></div>';
     h += '</div></div>';
