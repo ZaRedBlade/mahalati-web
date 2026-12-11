@@ -102,7 +102,7 @@
     return {
       v: 1,
       settings: {
-        shopName: 'محلّي',
+        shopName: 'Ahmed Fayez',
         phone: '',
         address: '',
         logo: null,
@@ -898,9 +898,9 @@
     if (!brand) return;
     var mark = st.logo
       ? '<img class="brand-logo" src="' + st.logo + '" alt="">'
-      : '<div class="brand-mark">' + esc((st.shopName || 'م').trim().charAt(0)) + '</div>';
+      : '<div class="brand-mark">' + esc((st.shopName || 'A').trim().charAt(0)) + '</div>';
     brand.innerHTML = mark +
-      '<div class="brand-txt"><div class="brand-name">' + esc(st.shopName || 'محلّي') +
+      '<div class="brand-txt"><div class="brand-name">' + esc(st.shopName || 'Ahmed Fayez') +
       '</div><div class="brand-sub">محاسبة المحل</div></div>';
   }
 
