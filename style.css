@@ -296,3 +296,6 @@ body.print-58 #print-area .inv th:nth-child(2),body.print-58 #print-area .inv td
 body.print-58 #print-area .inv th:nth-child(3),body.print-58 #print-area .inv td:nth-child(3){width:14%}
 body.print-58 #print-area .inv th:nth-child(4),body.print-58 #print-area .inv td:nth-child(4){width:20%}
 body.print-58 #print-area .inv th:nth-child(5),body.print-58 #print-area .inv td:nth-child(5){width:20%}
+
+.lic-warn{border-color:#5a3a1a;background:#1f1710}
+.lic-warn b{color:#F0C27A;display:block;margin-bottom:6px;font-size:13px}
