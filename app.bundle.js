@@ -1040,12 +1040,17 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       }
     }
     var cust = sale.customerId ? state.customers.find(function (c) { return c.id === sale.customerId; }) : null;
+    /* الرد بيتخصم الأول من مديونية العميل، والباقي كاش — مهما كانت طريقة الرد،
+       عشان مايتدفعش كاش أكتر من اللي اتدفع فعلاً في الفاتورة */
     var cashOut = amount;
-    if (mode === 'debt' && cust) {
-      var applied = Math.min(amount, Math.max(0, num(cust.balance)));
-      cust.balance = r2(num(cust.balance) - applied);
-      cashOut = r2(amount - applied);
-      ret.debtReduced = applied;
+    if (cust) {
+      var bal = Math.max(0, num(cust.balance));
+      var applied = Math.min(amount, bal);
+      if (applied > 0) {
+        cust.balance = r2(bal - applied);
+        cashOut = r2(amount - applied);
+        ret.debtReduced = applied;
+      }
     }
     if (cashOut > 0) {
       state.cash.push({
@@ -2747,6 +2752,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     var h = '<div class="tiny" style="margin-bottom:10px">' + esc(l.name) + ' — ' + C.fmt(l.price) + ' × ' + l.qty + '</div>' +
       '<div class="field"><label>الكمية المرتجعة</label><input id="r-qty" type="number" inputmode="numeric" value="1"></div>' +
       '<div class="field"><label>طريقة الرد</label><select id="r-mode"><option value="cash">كاش من الدرج</option><option value="debt">على حساب العميل</option></select></div>' +
+      '<div class="tiny" style="margin:-6px 0 10px">لو العميل عليه باقي، المبلغ بيتخصم من اللي عليه الأول والباقي كاش.</div>' +
       '<button class="btn" data-act="do-return" data-id="' + saleId + '" data-i="' + i + '">تأكيد المرتجع</button>';
     App.modal('مرتجع', h);
   };
@@ -2758,7 +2764,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
         qty: C.num(val('r-qty')), mode: val('r-mode')
       });
       App.closeModal(); App.refresh();
-      toast('اتعمل مرتجع ' + C.fmt(r.amount) + ' ورجع للمخزن');
+      toast('اتعمل مرتجع ' + C.fmt(r.amount) + ' ورجع للمخزن' +
+        (r.debtReduced ? ' — ' + C.fmt(r.debtReduced) + ' خصم من مديونية العميل' : ''));
     } catch (e) { toast(e.message, true); }
   };
 })();
