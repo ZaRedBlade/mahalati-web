@@ -29,7 +29,7 @@
     <div class="brand">
       <div id="brand-mark" class="brand-mark">م</div>
       <div class="brand-txt">
-        <div id="brand-name" class="brand-name">محلّي</div>
+        <div id="brand-name" class="brand-name">Ahmed Fayez</div>
         <div id="brand-sub" class="brand-sub">محاسبة المحل</div>
       </div>
     </div>
@@ -55,6 +55,525 @@
   document.body.innerHTML = SHELL;
 })();
 
+
+/* ===== verify.js ===== */
+(function (global) {
+// MHL2 license verification — verification side only.
+// No private key, no signing. Public key is embedded below.
+// Works in the browser and in Node (no dependencies).
+
+// ------------------------------------------------------------------ SHA-512
+const K512 = [
+  0x428a2f98, 0xd728ae22, 0x71374491, 0x23ef65cd, 0xb5c0fbcf, 0xec4d3b2f, 0xe9b5dba5, 0x8189dbbc,
+  0x3956c25b, 0xf348b538, 0x59f111f1, 0xb605d019, 0x923f82a4, 0xaf194f9b, 0xab1c5ed5, 0xda6d8118,
+  0xd807aa98, 0xa3030242, 0x12835b01, 0x45706fbe, 0x243185be, 0x4ee4b28c, 0x550c7dc3, 0xd5ffb4e2,
+  0x72be5d74, 0xf27b896f, 0x80deb1fe, 0x3b1696b1, 0x9bdc06a7, 0x25c71235, 0xc19bf174, 0xcf692694,
+  0xe49b69c1, 0x9ef14ad2, 0xefbe4786, 0x384f25e3, 0x0fc19dc6, 0x8b8cd5b5, 0x240ca1cc, 0x77ac9c65,
+  0x2de92c6f, 0x592b0275, 0x4a7484aa, 0x6ea6e483, 0x5cb0a9dc, 0xbd41fbd4, 0x76f988da, 0x831153b5,
+  0x983e5152, 0xee66dfab, 0xa831c66d, 0x2db43210, 0xb00327c8, 0x98fb213f, 0xbf597fc7, 0xbeef0ee4,
+  0xc6e00bf3, 0x3da88fc2, 0xd5a79147, 0x930aa725, 0x06ca6351, 0xe003826f, 0x14292967, 0x0a0e6e70,
+  0x27b70a85, 0x46d22ffc, 0x2e1b2138, 0x5c26c926, 0x4d2c6dfc, 0x5ac42aed, 0x53380d13, 0x9d95b3df,
+  0x650a7354, 0x8baf63de, 0x766a0abb, 0x3c77b2a8, 0x81c2c92e, 0x47edaee6, 0x92722c85, 0x1482353b,
+  0xa2bfe8a1, 0x4cf10364, 0xa81a664b, 0xbc423001, 0xc24b8b70, 0xd0f89791, 0xc76c51a3, 0x0654be30,
+  0xd192e819, 0xd6ef5218, 0xd6990624, 0x5565a910, 0xf40e3585, 0x5771202a, 0x106aa070, 0x32bbd1b8,
+  0x19a4c116, 0xb8d2d0c8, 0x1e376c08, 0x5141ab53, 0x2748774c, 0xdf8eeb99, 0x34b0bcb5, 0xe19b48a8,
+  0x391c0cb3, 0xc5c95a63, 0x4ed8aa4a, 0xe3418acb, 0x5b9cca4f, 0x7763e373, 0x682e6ff3, 0xd6b2b8a3,
+  0x748f82ee, 0x5defb2fc, 0x78a5636f, 0x43172f60, 0x84c87814, 0xa1f0ab72, 0x8cc70208, 0x1a6439ec,
+  0x90befffa, 0x23631e28, 0xa4506ceb, 0xde82bde9, 0xbef9a3f7, 0xb2c67915, 0xc67178f2, 0xe372532b,
+  0xca273ece, 0xea26619c, 0xd186b8c7, 0x21c0c207, 0xeada7dd6, 0xcde0eb1e, 0xf57d4f7f, 0xee6ed178,
+  0x06f067aa, 0x72176fba, 0x0a637dc5, 0xa2c898a6, 0x113f9804, 0xbef90dae, 0x1b710b35, 0x131c471b,
+  0x28db77f5, 0x23047d84, 0x32caab7b, 0x40c72493, 0x3c9ebe0a, 0x15c9bebc, 0x431d67c4, 0x9c100d4c,
+  0x4cc5d4be, 0xcb3e42b6, 0x597f299c, 0xfc657e2a, 0x5fcb6fab, 0x3ad6faec, 0x6c44198c, 0x4a475817
+];
+
+const MASK64 = (1n << 64n) - 1n;
+
+function rotr64(x, n) {
+  return ((x >> n) | (x << (64n - n))) & MASK64;
+}
+
+function sha512Bytes(bytes) {
+  const H = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+  ].map(v => (BigInt(v) << 32n));
+  H[0] |= 0xf3bcc908n; H[1] |= 0x84caa73bn; H[2] |= 0xfe94f82bn; H[3] |= 0x5f1d36f1n;
+  H[4] |= 0xade682d1n; H[5] |= 0x2b3e6c1fn; H[6] |= 0xfb41bd6bn; H[7] |= 0x137e2179n;
+
+  const ml = bytes.length * 8;
+  const withPad = new Uint8Array((((bytes.length + 16) >> 7) + 1) << 7);
+  withPad.set(bytes);
+  withPad[bytes.length] = 0x80;
+  // 128-bit big-endian length; high 64 bits are zero for our sizes
+  const dv = new DataView(withPad.buffer);
+  dv.setUint32(withPad.length - 4, ml >>> 0, false);
+  dv.setUint32(withPad.length - 8, Math.floor(ml / 0x100000000), false);
+
+  const w = new Array(80).fill(0n);
+  for (let off = 0; off < withPad.length; off += 128) {
+    for (let i = 0; i < 16; i++) {
+      let v = 0n;
+      for (let j = 0; j < 8; j++) v = (v << 8n) | BigInt(withPad[off + i * 8 + j]);
+      w[i] = v;
+    }
+    for (let i = 16; i < 80; i++) {
+      const s0 = rotr64(w[i - 15], 1n) ^ rotr64(w[i - 15], 8n) ^ (w[i - 15] >> 7n);
+      const s1 = rotr64(w[i - 2], 19n) ^ rotr64(w[i - 2], 61n) ^ (w[i - 2] >> 6n);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & MASK64;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 80; i++) {
+      const S1 = rotr64(e, 14n) ^ rotr64(e, 18n) ^ rotr64(e, 41n);
+      const ch = (e & f) ^ ((~e & MASK64) & g);
+      const t1 = (h + S1 + ch + BigInt(K512[i * 2]) * 0x100000000n + BigInt(K512[i * 2 + 1]) + w[i]) & MASK64;
+      const S0 = rotr64(a, 28n) ^ rotr64(a, 34n) ^ rotr64(a, 39n);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) & MASK64;
+      h = g; g = f; f = e; e = (d + t1) & MASK64;
+      d = c; c = b; b = a; a = (t1 + t2) & MASK64;
+    }
+    H[0] = (H[0] + a) & MASK64; H[1] = (H[1] + b) & MASK64;
+    H[2] = (H[2] + c) & MASK64; H[3] = (H[3] + d) & MASK64;
+    H[4] = (H[4] + e) & MASK64; H[5] = (H[5] + f) & MASK64;
+    H[6] = (H[6] + g) & MASK64; H[7] = (H[7] + h) & MASK64;
+  }
+  const out = new Uint8Array(64);
+  for (let i = 0; i < 8; i++) {
+    let v = H[i];
+    for (let j = 7; j >= 0; j--) { out[i * 8 + j] = Number(v & 0xffn); v >>= 8n; }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ Ed25519 verify
+const Q = (1n << 255n) - 19n;
+const L = (1n << 252n) + 27742317777372353535851937790883648493n;
+const D = ((-121665n * modPow(121666n, Q - 2n, Q)) % Q + Q) % Q;
+const I = modPow(2n, (Q - 1n) / 4n, Q);
+
+function mod(a, m) { const r = a % m; return r >= 0n ? r : r + m; }
+
+function modPow(b, e, m) {
+  let r = 1n;
+  b = mod(b, m);
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % m;
+    b = (b * b) % m;
+    e >>= 1n;
+  }
+  return r;
+}
+
+function inv(a) { return modPow(a, Q - 2n, Q); }
+
+function xrecover(y) {
+  const xx = mod((y * y - 1n) * inv(D * y * y + 1n), Q);
+  let x = modPow(xx, (Q + 3n) / 8n, Q);
+  if (mod(x * x - xx, Q) !== 0n) x = mod(x * I, Q);
+  if (x & 1n) x = Q - x;
+  return x;
+}
+
+const BY = mod(4n * inv(5n), Q);
+const BX = xrecover(BY);
+const B = [BX, BY, 1n, mod(BX * BY, Q)];
+
+function add(P, R) {
+  const [X1, Y1, Z1, T1] = P, [X2, Y2, Z2, T2] = R;
+  const A = mod((Y1 - X1) * (Y2 - X2), Q);
+  const Bv = mod((Y1 + X1) * (Y2 + X2), Q);
+  const C = mod(T1 * 2n * D * T2, Q);
+  const Dd = mod(Z1 * 2n * Z2, Q);
+  const E = Bv - A, F = Dd - C, G = Dd + C, H = Bv + A;
+  return [mod(E * F, Q), mod(G * H, Q), mod(F * G, Q), mod(E * H, Q)];
+}
+
+function mul(P, e) {
+  let R = [0n, 1n, 1n, 0n];
+  while (e > 0n) {
+    if (e & 1n) R = add(R, P);
+    P = add(P, P);
+    e >>= 1n;
+  }
+  return R;
+}
+
+function enc(P) {
+  const zi = inv(P[2]);
+  const x = mod(P[0] * zi, Q);
+  const y = mod(P[1] * zi, Q);
+  let v = y;
+  if (x & 1n) v |= (1n << 255n);
+  const out = new Uint8Array(32);
+  let t = v;
+  for (let i = 0; i < 32; i++) { out[i] = Number(t & 0xffn); t >>= 8n; }
+  return out;
+}
+
+function dec(s) {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(s[i]);
+  y &= ((1n << 255n) - 1n);
+  let x = xrecover(y);
+  if (Number(x & 1n) !== (s[31] >> 7)) x = Q - x;
+  if (mod(-x * x + y * y - 1n - D * x * x * y * y, Q) !== 0n) throw new Error('bad point');
+  return [x, y, 1n, mod(x * y, Q)];
+}
+
+function leInt(bytes) {
+  let v = 0n;
+  for (let i = bytes.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(bytes[i]);
+  return v;
+}
+
+function hint(...parts) {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const buf = new Uint8Array(total);
+  let o = 0;
+  for (const p of parts) { buf.set(p, o); o += p.length; }
+  return mod(leInt(sha512Bytes(buf)), L);
+}
+
+function ed25519Verify(sig, msg, pk) {
+  if (sig.length !== 64 || pk.length !== 32) return false;
+  let R, A;
+  try { R = dec(sig.slice(0, 32)); A = dec(pk); } catch (e) { return false; }
+  const S = leInt(sig.slice(32));
+  if (S >= L) return false;
+  const h = hint(sig.slice(0, 32), pk, msg);
+  const left = enc(mul(B, S));
+  const right = enc(add(R, mul(A, h)));
+  for (let i = 0; i < 32; i++) if (left[i] !== right[i]) return false;
+  return true;
+}
+
+// ------------------------------------------------------------------ key format
+const PUBLIC_KEY_HEX = 'b9e4e02ba97445bc3fbd6ee7dbf3acc82caf1c39e0c718bbac8247b785fe6553';
+
+const EDITIONS = { full: 'نسخة كاملة', shop: 'نسخة محل واحد', trial: 'نسخة تجريبية' };
+const PRODUCTS = {
+  mahalati: 'محلّي',
+  ahmedfayez: 'أحمد فايز',
+  cafe: 'قهوتي',
+  cyber: 'سايبر'
+};
+
+function b64uDecode(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  if (typeof atob === 'function') {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(s, 'base64'));
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+function utf8(s) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+  return new Uint8Array(Buffer.from(s, 'utf8'));
+}
+
+function localToday() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+/**
+ * checkKey(key, {machineCode, today, products})
+ *   key         : نص المفتاح اللي العميل لصقه
+ *   machineCode : كود الجهاز اللي التطبيق عرضه (MHL-XXXX-XXXX-XXXX-XXXX)
+ *   today       : تاريخ اليوم "YYYY-MM-DD" (افتراضيًا تاريخ الجهاز المحلي)
+ *   products    : مصفوفة المنتجات المقبولة، مثال ['mahalati'] — لو مش موجودة بيقبل الكل
+ * returns { ok, code, reason, edition, expiry, product, machine }
+ */
+function checkKey(key, opts = {}) {
+  const raw = (key || '').replace(/\s+/g, '');
+  if (!raw) return { ok: false, code: 'missing', reason: 'البرنامج لسه متفعلش' };
+  const parts = raw.split('.');
+  if (parts.length !== 3 || (parts[0] !== 'MHL1' && parts[0] !== 'MHL2')) {
+    return { ok: false, code: 'format', reason: 'مفتاح التفعيل شكله غلط — اتأكد إنك ناسخه كامل' };
+  }
+  let payload, sig;
+  try {
+    payload = b64uDecode(parts[1]);
+    sig = b64uDecode(parts[2]);
+  } catch (e) {
+    return { ok: false, code: 'format', reason: 'مفتاح التفعيل فيه حروف غلط' };
+  }
+  if (!ed25519Verify(sig, payload, hexToBytes(PUBLIC_KEY_HEX))) {
+    return { ok: false, code: 'signature', reason: 'مفتاح التفعيل مش صحيح — اتأكد إنك ناسخه كامل' };
+  }
+  const text = (typeof TextDecoder !== 'undefined')
+    ? new TextDecoder('utf-8').decode(payload)
+    : Buffer.from(payload).toString('utf8');
+  const f = text.split('|');
+  let product = null, mc, edition, expiry;
+  if (parts[0] === 'MHL1') {
+    if (f.length !== 4 || f[0] !== 'MHL1') return { ok: false, code: 'format', reason: 'محتوى المفتاح مش مفهوم' };
+    [, mc, edition, expiry] = f;
+    product = 'mahalati';
+  } else {
+    if (f.length !== 5 || f[0] !== 'MHL2') return { ok: false, code: 'format', reason: 'محتوى المفتاح مش مفهوم' };
+    [, product, mc, edition, expiry] = f;
+  }
+  const allowed = opts.products || (opts.product ? [opts.product] : null);
+  if (allowed && allowed.indexOf(product) === -1) {
+    return { ok: false, code: 'product', reason: 'المفتاح ده بتاع برنامج تاني', product, edition, expiry, machine: mc };
+  }
+  if (opts.machineCode && mc !== opts.machineCode.trim().toUpperCase()) {
+    return { ok: false, code: 'machine', reason: 'المفتاح ده بتاع جهاز تاني، مش الجهاز ده', product, edition, expiry, machine: mc };
+  }
+  if (expiry !== 'never') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
+      return { ok: false, code: 'format', reason: 'تاريخ انتهاء الترخيص غلط', product, edition, expiry, machine: mc };
+    }
+    const today = opts.today || localToday();
+    if (today > expiry) {
+      return { ok: false, code: 'expired', reason: 'الترخيص انتهى بتاريخ ' + expiry, product, edition, expiry, machine: mc };
+    }
+  }
+  return { ok: true, code: 'ok', reason: '', product, edition, expiry, machine: mc, editionLabel: EDITIONS[edition] || '' };
+}
+
+global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KEY_HEX: PUBLIC_KEY_HEX };
+})(window);
+
+/* ===== activate.js ===== */
+/* التفعيل — تحقّق فقط. المفتاح العام بس، مفيش أي مفتاح خاص هنا (الريبو عام). */
+(function (global) {
+  'use strict';
+
+  var DEV = 'mhl.web.device';
+  var LIC = 'mhl.web.key';
+  var LAST = 'mhl.web.checked';
+  var PRODUCTS = ['mahalati', 'ahmedfayez'];
+  var RECHECK_MS = 30 * 60 * 1000;
+
+  /* ---------- تخزين آمن ---------- */
+  function lsGet(k) { try { return global.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { global.localStorage.setItem(k, v); } catch (e) { } }
+
+  function uuid() {
+    if (global.crypto && global.crypto.randomUUID) return global.crypto.randomUUID();
+    var b = new Uint8Array(16);
+    if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(b);
+    else for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = '';
+    for (var j = 0; j < 16; j++) h += (b[j] + 0x100).toString(16).slice(1);
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  function deviceId() {
+    var v = lsGet(DEV);
+    if (!v) { v = uuid(); lsSet(DEV, v); }
+    return v;
+  }
+
+  /* ---------- sha256 (بديل لو المتصفح مش فيه crypto.subtle) ---------- */
+  var K256 = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function sha256Sync(bytes) {
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var ml = bytes.length * 8;
+    var len = (((bytes.length + 9) + 63) >> 6) << 6;
+    var buf = new Uint8Array(len);
+    buf.set(bytes);
+    buf[bytes.length] = 0x80;
+    var dv = new DataView(buf.buffer);
+    dv.setUint32(len - 4, ml >>> 0, false);
+    dv.setUint32(len - 8, Math.floor(ml / 4294967296), false);
+    var w = new Array(64);
+    for (var off = 0; off < len; off += 64) {
+      for (var i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+      for (i = 16; i < 64; i++) {
+        var s0 = (rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        var s1 = (rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        var ch = ((e & f) ^ (~e & g)) >>> 0;
+        var t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+        var S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        var t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = new Uint8Array(32);
+    for (var k = 0; k < 8; k++) {
+      out[k * 4] = (H[k] >>> 24) & 255; out[k * 4 + 1] = (H[k] >>> 16) & 255;
+      out[k * 4 + 2] = (H[k] >>> 8) & 255; out[k * 4 + 3] = H[k] & 255;
+    }
+    return out;
+  }
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+  function sha256(text) {
+    var bytes = new TextEncoder().encode(text);
+    if (global.crypto && global.crypto.subtle && global.crypto.subtle.digest) {
+      return global.crypto.subtle.digest('SHA-256', bytes).then(function (b) { return new Uint8Array(b); })
+        .catch(function () { return sha256Sync(bytes); });
+    }
+    return Promise.resolve(sha256Sync(bytes));
+  }
+
+  /* ---------- كود الجهاز ---------- */
+  var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  function base32(bytes) {
+    var bits = 0, val = 0, out = '';
+    for (var i = 0; i < bytes.length; i++) {
+      val = (val << 8) | bytes[i]; bits += 8;
+      while (bits >= 5) { out += B32.charAt((val >>> (bits - 5)) & 31); bits -= 5; }
+    }
+    if (bits > 0) out += B32.charAt((val << (5 - bits)) & 31);
+    return out;
+  }
+
+  function machineCodeFor(raw) {
+    return sha256('mahalati-1|' + raw).then(function (h) {
+      var s = base32(h.subarray(0, 10)).slice(0, 16);
+      return 'MHL-' + s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16);
+    });
+  }
+
+  function deviceRaw() { return 'web|' + deviceId(); }
+
+  /* ---------- الحالة ---------- */
+  var M = { code: '', ready: false, result: null };
+
+  function verifyNow(key) {
+    if (!global.MHLVerify || !global.MHLVerify.checkKey) {
+      return { ok: false, code: 'internal', reason: 'مشكلة في التحقق — حدّث الصفحة' };
+    }
+    var r = global.MHLVerify.checkKey(key, { machineCode: M.code, products: PRODUCTS });
+    if (r && r.ok && r.expiry && r.expiry !== 'never') {
+      var p = String(r.expiry).split('-');
+      var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      if (!(d.getFullYear() === Number(p[0]) && d.getMonth() === Number(p[1]) - 1 && d.getDate() === Number(p[2]))) {
+        return { ok: false, code: 'format', reason: 'تاريخ انتهاء الترخيص غلط' };
+      }
+    }
+    return r;
+  }
+
+  function saved() { return lsGet(LIC) || ''; }
+
+  function status() {
+    var k = saved();
+    var r = verifyNow(k);
+    M.result = r;
+    lsSet(LAST, String(Date.now()));
+    return r;
+  }
+
+  function ok() { return !!(M.result && M.result.ok) || (M.ready && status().ok); }
+
+  function save(key) {
+    lsSet(LIC, String(key || '').trim());
+    return status();
+  }
+
+  /* ---------- شاشة القفل ---------- */
+  function lockHTML(msg, isErr) {
+    var r = M.result || {};
+    var h = '';
+    h += '<div class="lic-wrap">';
+    h += '<div class="lic-logo">AF</div>';
+    h += '<h2 class="lic-title">Ahmed Fayez</h2>';
+    h += '<div class="lic-sub">محاسبة المحل — تفعيل النسخة</div>';
+    h += '<div class="card lic-card">';
+    h += '<div class="lic-label">كود الجهاز</div>';
+    h += '<div class="lic-code mono" id="lic-code">' + M.code + '</div>';
+    h += '<button class="btn ghost" data-act="lic-copy">نسخ الكود</button>';
+    h += '<div class="tiny">ابعت الكود ده للمطوّر وهو يبعتلك مفتاح التفعيل. المفتاح مربوط بالكود ده، يعني بيشتغل على المتصفح ده بس.</div>';
+    h += '</div>';
+    h += '<div class="card lic-card">';
+    h += '<div class="lic-label">مفتاح التفعيل</div>';
+    h += '<textarea id="lic-key" class="lic-input" rows="3" dir="ltr" placeholder="MHL2.xxxxx.xxxxx" spellcheck="false">' + (saved() ? saved().replace(/[<>&"]/g, '') : '') + '</textarea>';
+    h += '<button class="btn primary" data-act="lic-activate">تفعيل</button>';
+    if (msg) h += '<div class="lic-msg' + (isErr ? ' err' : '') + '">' + msg + '</div>';
+    if (r && r.code && r.code !== 'ok' && !msg) h += '<div class="lic-msg err">' + (r.reason || '') + '</div>';
+    h += '</div>';
+    h += '<div class="tiny lic-foot">البيانات بتاعتك محفوظة على الجهاز ومش بتتمسح لو المفتاح انتهى.</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function showLock(msg, isErr) {
+    var view = document.getElementById('view');
+    if (view) view.innerHTML = lockHTML(msg, isErr);
+    var bar = document.querySelector('.tabbar');
+    if (bar) bar.style.display = 'none';
+    document.body.classList.add('locked');
+  }
+
+  function unlock() {
+    var bar = document.querySelector('.tabbar');
+    if (bar) bar.style.display = '';
+    document.body.classList.remove('locked');
+  }
+
+  /* ---------- إعادة الفحص ---------- */
+  var timer = null;
+  function watch(onLock) {
+    if (timer) clearInterval(timer);
+    timer = setInterval(function () {
+      var r = status();
+      if (!r.ok) { showLock(); if (onLock) onLock(r); }
+    }, RECHECK_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        var r = status();
+        if (!r.ok) { showLock(); if (onLock) onLock(r); }
+      }
+    });
+  }
+
+  var api = {
+    get code() { return M.code; },
+    get result() { return M.result; },
+    ready: function () {
+      if (M.ready) return Promise.resolve(M.code);
+      return machineCodeFor(deviceRaw()).then(function (c) {
+        M.code = c; M.ready = true; return c;
+      });
+    },
+    status: status,
+    ok: ok,
+    save: save,
+    showLock: showLock,
+    unlock: unlock,
+    watch: watch,
+    lockHTML: lockHTML,
+    _machineCodeFor: machineCodeFor,
+    _sha256Sync: sha256Sync,
+    _base32: base32
+  };
+  global.Lic = api;
+})(window);
 
 /* ===== core.js ===== */
 /* محلّي — منطق الحساب (بدون واجهة، يتست من node) */
@@ -834,26 +1353,50 @@
     return cv;
   }
 
+  function dataUrlToBlob(url) {
+    var bin = atob(url.split(',')[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: 'image/png' });
+  }
+  function saveBlob(blob, name) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  /* صورة الفاتورة: على الموبايل بتفتح قائمة المشاركة (واتساب)، وعلى الكمبيوتر بتنزل.
+     بنجهّز الصورة قبل ما ننادي المشاركة عشان سفاري على الآيفون يسمح بيها جوه لمسة الزرار. */
   function shareInvoiceImage(sale) {
-    var cv;
-    try { cv = drawInvoice(sale); } catch (e) { toast('تعذّر تجهيز صورة الفاتورة', true); return; }
-    cv.toBlob(function (blob) {
-      if (!blob) { toast('تعذّر تجهيز الصورة', true); return; }
-      var file = new File([blob], 'invoice-' + sale.no + '.png', { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({
+    var blob, file, name = 'invoice-' + sale.no + '.png';
+    try {
+      blob = dataUrlToBlob(drawInvoice(sale).toDataURL('image/png'));
+      file = new File([blob], name, { type: 'image/png' });
+    } catch (e) { toast('تعذّر تجهيز صورة الفاتورة', true); return; }
+    var canFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    if (canFile && navigator.share) {
+      var p;
+      try {
+        p = navigator.share({
           files: [file],
           title: 'فاتورة ' + sale.no,
           text: S.settings.shopName + ' — فاتورة رقم ' + sale.no + ' بمبلغ ' + C.fmt(sale.total) + ' ' + S.settings.currency
-        }).catch(function () { });
-      } else {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'invoice-' + sale.no + '.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        toast('اتحفظت صورة الفاتورة على الجهاز');
+        });
+      } catch (e) { p = null; }
+      if (p && p.catch) {
+        p.catch(function (err) {
+          if (err && (err.name === 'AbortError' || err.name === 'NotAllowedError' && err.message && /cancel/i.test(err.message))) return;
+          if (err && err.name === 'AbortError') return;
+          saveBlob(blob, name);
+          toast('مشاركة الصورة مش متاحة — اتحفظت على الجهاز، ابعتها من واتساب');
+        });
       }
-    }, 'image/png');
+      return;
+    }
+    saveBlob(blob, name);
+    toast('اتحفظت صورة الفاتورة على الجهاز — ابعتها من واتساب');
   }
 
   /* ---------- views / actions registry ---------- */
@@ -871,6 +1414,7 @@
 
   function route() {
     if (!S) return;
+    if (global.Lic && !global.Lic.ok()) { global.Lic.showLock(); return; }
     var raw = location.hash.replace(/^#\/?/, '');
     var parts = raw.split('/').filter(Boolean);
     var name = parts[0] || 'home';
@@ -981,6 +1525,25 @@
   actions.go = function (el) { go(el.getAttribute('data-to')); };
   actions['modal-close'] = function () { closeModal(); };
   actions['modal-bg'] = function (el, ev) { if (ev.target === el) closeModal(); };
+  actions['lic-copy'] = function () {
+    var code = global.Lic ? global.Lic.code : '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(function () { toast('اتنسخ كود الجهاز'); }, function () { toast(code); });
+    } else { toast(code); }
+  };
+  actions['lic-activate'] = function () {
+    var el = document.getElementById('lic-key');
+    var v = el ? el.value : '';
+    var r = global.Lic.save(v);
+    if (r.ok) {
+      global.Lic.unlock();
+      location.hash = '#/home';
+      render();
+      toast('تم التفعيل' + (r.editionLabel ? ' — ' + r.editionLabel : ''));
+    } else {
+      global.Lic.showLock(r.reason, true);
+    }
+  };
   actions['open-invoice'] = function (el) { ui.invId = el.getAttribute('data-id'); go('invoice/' + ui.invId); };
 
   document.addEventListener('click', function (ev) {
@@ -993,6 +1556,24 @@
     ev.preventDefault();
     try { fn(el, ev); } catch (e) { console.error(e); toast(e.message || 'حصل خطأ', true); }
   });
+
+  /* ---------- التفعيل ---------- */
+  function startApp(st, noStore) {
+    var L = global.Lic;
+    function go2() {
+      if (L && !L.ok()) { L.showLock(); return; }
+      if (L) L.unlock();
+      render();
+      if (noStore) toast('الجهاز منع التخزين — البيانات مش هتتحفظ', true);
+      else if (!st) setTimeout(function () { toast('أهلاً بيك — ابدأ من الإعدادات واكتب اسم المحل'); }, 700);
+      if (L) L.watch(function () { toast('الترخيص انتهى — فعّل البرنامج تاني. بياناتك زي ما هي', true); });
+    }
+    if (!L) { go2(); return; }
+    L.ready().then(function () {
+      L.status();
+      go2();
+    }).catch(function () { go2(); });
+  }
 
   /* ---------- boot ---------- */
   function boot() {
@@ -1008,13 +1589,11 @@
       } else {
         S = C.newState();
       }
-      render();
-      if (!st) setTimeout(function () { toast('أهلاً بيك — ابدأ من الإعدادات واكتب اسم المحل'); }, 700);
+      startApp(st);
     }).catch(function (e) {
       console.error(e);
       S = C.newState();
-      render();
-      toast('الجهاز منع التخزين — البيانات مش هتتحفظ', true);
+      startApp(null, true);
     });
 
     window.addEventListener('hashchange', route);
@@ -2254,6 +2833,15 @@
     h += '<div class="field"><label>عبارة أسفل الفاتورة</label><input id="s-footer" value="' + esc(st.footer) + '"></div>';
     h += '<button class="btn" data-act="save-settings">حفظ الإعدادات</button>';
     h += '</div>';
+    var L = App.Lic;
+    if (L && L.ready()) {
+      var lr = L.result || {};
+      h += '<div class="card"><div class="card-h"><h3>الترخيص</h3></div>';
+      h += '<div class="tiny">كود الجهاز: <b class="mono">' + L.code + '</b></div>';
+      h += '<div class="tiny">الحالة: ' + (lr.ok ? ('مفعّل' + (lr.editionLabel ? ' — ' + lr.editionLabel : '') + (lr.expiry && lr.expiry !== 'never' ? ' — بينتهي ' + lr.expiry : ' — دائم')) : (lr.reason || 'غير مفعّل')) + '</div>';
+      h += '<button class="btn ghost" data-act="lic-change">تغيير المفتاح</button>';
+      h += '</div>';
+    }
     h += '<div class="card"><div class="card-h"><h3>عن البرنامج</h3></div>';
     h += '<div class="tiny">محلّي — نسخة الويب 1.0<br>شغال أوفلاين والبيانات على جهازك. ضيفه على الشاشة الرئيسية من سفاري أو كروم عشان يفتح زي التطبيق.</div>';
     h += '</div>';
@@ -2400,3 +2988,8 @@
     return html;
   };
 })();
+
+  /* الترخيص: فتح شاشة التفعيل من الإعدادات */
+  App.actions['lic-change'] = function () {
+    if (App.Lic) App.Lic.showLock();
+  };
