@@ -374,10 +374,89 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   }
 
+  /* ---------- هوية الجهاز: متخزنة في 3 أماكن عشان الكود ما يتغيّرش ---------- */
+  var COOKIE = 'mhl_device';
+  var IDB_NAME = 'mahalati-id';
+  var IDB_STORE = 'kv';
+
+  function cookieGet(name) {
+    try {
+      var m = String(document.cookie || '').match(new RegExp('(?:^|;\\s*)' + (name || COOKIE) + '=([^;]+)'));
+      return m ? decodeURIComponent(m[1]) : null;
+    } catch (e) { return null; }
+  }
+  function cookieSet(v, name) {
+    try {
+      document.cookie = (name || COOKIE) + '=' + encodeURIComponent(v) + '; path=/; max-age=315360000; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) { }
+  }
+
+  function idbOpen() {
+    return new Promise(function (res) {
+      try {
+        if (!global.indexedDB) return res(null);
+        var rq = global.indexedDB.open(IDB_NAME, 1);
+        rq.onupgradeneeded = function () { try { rq.result.createObjectStore(IDB_STORE); } catch (e) { } };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = function () { res(null); };
+        setTimeout(function () { res(null); }, 1500);
+      } catch (e) { res(null); }
+    });
+  }
+  function idbGet(key) {
+    return idbOpen().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (res) {
+        try {
+          var tx = db.transaction(IDB_STORE, 'readonly');
+          var rq = tx.objectStore(IDB_STORE).get(key);
+          rq.onsuccess = function () { res(rq.result || null); };
+          rq.onerror = function () { res(null); };
+        } catch (e) { res(null); }
+      });
+    });
+  }
+  function idbSet(key, val) {
+    return idbOpen().then(function (db) {
+      if (!db) return false;
+      return new Promise(function (res) {
+        try {
+          var tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(val, key);
+          tx.oncomplete = function () { res(true); };
+          tx.onerror = function () { res(false); };
+        } catch (e) { res(false); }
+      });
+    });
+  }
+
+  /* هل المتصفح بيسمح بحفظ أي حاجة؟ (وضع خاص / كوكيز مقفولة) */
+  function storageOk() {
+    var ls = false, ck = false;
+    try { global.localStorage.setItem('mhl.probe', '1'); ls = global.localStorage.getItem('mhl.probe') === '1'; } catch (e) { ls = false; }
+    try { cookieSet('1', 'mhl_probe'); ck = cookieGet('mhl_probe') === '1'; } catch (e) { ck = false; }
+    return ls || ck;
+  }
+
+  var devId = null;
   function deviceId() {
-    var v = lsGet(DEV);
-    if (!v) { v = uuid(); lsSet(DEV, v); }
-    return v;
+    if (devId) return Promise.resolve(devId);
+    var ls = lsGet(DEV), ck = cookieGet();
+    var pick = ls || ck;
+    if (pick) {
+      devId = pick;
+      if (!ls) lsSet(DEV, pick);
+      if (!ck) cookieSet(pick);
+      idbSet('device', pick);
+      return Promise.resolve(pick);
+    }
+    return idbGet('device').then(function (stored) {
+      var v = stored || uuid();
+      devId = v;
+      lsSet(DEV, v); cookieSet(v); idbSet('device', v);
+      return v;
+    });
   }
 
   /* ---------- sha256 (بديل لو المتصفح مش فيه crypto.subtle) ---------- */
@@ -482,7 +561,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     });
   }
 
-  function deviceRaw() { return 'web|' + deviceId(); }
+  function deviceRaw() { return deviceId().then(function (id) { return 'web|' + id; }); }
 
   /* ---------- الحالة ---------- */
   var M = { code: '', ready: false, result: null };
@@ -527,6 +606,11 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '<div class="lic-logo">AF</div>';
     h += '<h2 class="lic-title">Ahmed Fayez</h2>';
     h += '<div class="lic-sub">محاسبة المحل — تفعيل النسخة</div>';
+    if (!storageOk()) {
+      h += '<div class="card lic-card lic-warn"><b>المتصفح مش بيسمح بحفظ البيانات</b>' +
+        '<div class="tiny">افتح اللينك في المتصفح العادي (سفاري أو كروم) مش في وضع التصفح الخاص ولا من جوه تطبيق تاني. ' +
+        'في الوضع ده كود الجهاز هيتغيّر كل مرة والبيانات مش هتتحفظ.</div></div>';
+    }
     h += '<div class="card lic-card">';
     h += '<div class="lic-label">كود الجهاز</div>';
     h += '<div class="lic-code mono" id="lic-code">' + M.code + '</div>';
@@ -620,7 +704,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     get result() { return M.result; },
     ready: function () {
       if (M.ready) return Promise.resolve(M.code);
-      return machineCodeFor(deviceRaw()).then(function (c) {
+      return deviceRaw().then(machineCodeFor).then(function (c) {
         M.code = c; M.ready = true; return c;
       });
     },
@@ -633,6 +717,8 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     lockHTML: lockHTML,
     importBackup: importBackup,
     _machineCodeFor: machineCodeFor,
+    deviceId: deviceId,
+    storageOk: storageOk,
     today: today,
     _sha256Sync: sha256Sync,
     _base32: base32
