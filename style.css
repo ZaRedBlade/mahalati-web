@@ -274,3 +274,25 @@ input[type=file]::file-selector-button{background:var(--surface2);color:var(--go
 /* اختيار ملف بشكل الثيم بدون نص إنجليزي */
 .file-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .file-pick{display:block;text-align:center;cursor:pointer;margin-top:6px}
+
+/* الفاتورة: التاريخ والساعة ما يتقصوش على أي مقاس */
+.inv-meta{overflow-wrap:anywhere}
+.inv-date{font-variant-numeric:tabular-nums}
+#print-area .inv{box-sizing:border-box;max-width:100%}
+#print-area table{table-layout:fixed;width:100%}
+#print-area td,#print-area th{padding:2px 1px;overflow-wrap:anywhere}
+
+/* طباعة الفاتورة: أعمدة مضبوطة عشان الاسم والـIMEI ما يتقطّعوش في النص */
+#print-area .inv .inv-imei{font-size:9px;color:#555;word-break:break-all;line-height:1.35}
+#print-area .inv td{word-break:normal;overflow-wrap:break-word;hyphens:none}
+#print-area .inv table{table-layout:fixed}
+#print-area .inv th:nth-child(1),#print-area .inv td:nth-child(1){width:8%}
+#print-area .inv th:nth-child(2),#print-area .inv td:nth-child(2){width:40%}
+#print-area .inv th:nth-child(3),#print-area .inv td:nth-child(3){width:12%}
+#print-area .inv th:nth-child(4),#print-area .inv td:nth-child(4){width:20%}
+#print-area .inv th:nth-child(5),#print-area .inv td:nth-child(5){width:20%}
+body.print-58 #print-area .inv th:nth-child(1),body.print-58 #print-area .inv td:nth-child(1){display:none}
+body.print-58 #print-area .inv th:nth-child(2),body.print-58 #print-area .inv td:nth-child(2){width:46%}
+body.print-58 #print-area .inv th:nth-child(3),body.print-58 #print-area .inv td:nth-child(3){width:14%}
+body.print-58 #print-area .inv th:nth-child(4),body.print-58 #print-area .inv td:nth-child(4){width:20%}
+body.print-58 #print-area .inv th:nth-child(5),body.print-58 #print-area .inv td:nth-child(5){width:20%}
