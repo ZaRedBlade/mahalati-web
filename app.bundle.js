@@ -1222,6 +1222,21 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     }
     return true;
   }
+  /* تعديل تاريخ عملية بعد الحفظ + ترحيل حركات الخزنة المرتبطة بيها */
+  function editDate(state, kind, id, ts) {
+    ts = Number(ts);
+    if (!ts || isNaN(ts)) throw new Error('تاريخ غير صالح');
+    var rec = null;
+    if (kind === 'sale') rec = state.sales.find(function (x) { return x.id === id; });
+    else if (kind === 'expense') rec = state.expenses.find(function (x) { return x.id === id; });
+    else if (kind === 'repair') rec = state.repairs.find(function (x) { return x.id === id; });
+    else if (kind === 'return') rec = (state.returns || []).find(function (x) { return x.id === id; });
+    if (!rec) throw new Error('العملية مش موجودة');
+    rec.ts = ts;
+    (state.cash || []).forEach(function (m) { if (m.ref === id) m.ts = ts; });
+    return rec;
+  }
+
   function reports(state, from, to) {
     var sales = state.sales.filter(function (s) { return inRange(s.ts, from, to); });
     var returns = state.returns.filter(function (r) { return inRange(r.ts, from, to); });
@@ -1335,7 +1350,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     addTransfer: addTransfer, settleTransfer: settleTransfer,
     returnedQty: returnedQty, returnsForSale: returnsForSale, saleNetDue: saleNetDue,
     lowStockLimit: lowStockLimit, applyCollection: applyCollection, reconcileDebts: reconcileDebts,
-    reports: reports, dayStats: dayStats, monthStats: monthStats, inRange: inRange
+    reports: reports, editDate: editDate, dayStats: dayStats, monthStats: monthStats, inRange: inRange
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;
@@ -1476,8 +1491,19 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
   var saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { DB.save(S).catch(function () { toast('مشكلة في حفظ البيانات', true); }); }, 100);
+    saveTimer = setTimeout(function () { saveTimer = null; DB.save(S).catch(function () { toast('مشكلة في حفظ البيانات', true); }); }, 100);
   }
+  /* حفظ فوري قبل ما التاب يتقفل أو المتصفح يروح للخلفية */
+  function flushSave() {
+    if (!S) return;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    try { DB.save(S).catch(function () { }); } catch (e) { }
+  }
+  global.addEventListener('pagehide', flushSave);
+  global.addEventListener('beforeunload', flushSave);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flushSave();
+  });
   function refresh() { save(); render(); }
 
   function modal(title, html, wide) {
@@ -1860,6 +1886,36 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
       global.Lic.showLock(r.reason, true);
     }
   };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function findRec(kind, id) {
+    if (kind === 'sale') return S.sales.find(function (x) { return x.id === id; });
+    if (kind === 'expense') return S.expenses.find(function (x) { return x.id === id; });
+    if (kind === 'repair') return S.repairs.find(function (x) { return x.id === id; });
+    return null;
+  }
+  actions['edit-date'] = function (el) {
+    var kind = el.getAttribute('data-kind'), id = el.getAttribute('data-id');
+    var rec = findRec(kind, id);
+    if (!rec) { toast('العملية مش موجودة', true); return; }
+    var d = new Date(rec.ts);
+    var dISO = C.dayISO(d), tStr = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    modal('تعديل التاريخ',
+      '<div class="field"><label>التاريخ</label><input type="date" id="ed-date" value="' + dISO + '"></div>' +
+      '<div class="field"><label>الوقت</label><input type="time" id="ed-time" value="' + tStr + '"></div>' +
+      '<div class="row-btns" style="margin-top:6px"><button class="btn primary" data-act="do-edit-date" data-kind="' + kind + '" data-id="' + id + '">حفظ</button>' +
+      '<button class="btn dark" data-act="modal-close">إلغاء</button></div>' +
+      '<div class="tiny" style="margin-top:8px">التعديل بيغيّر ترتيب العملية في الخزنة والتقارير.</div>');
+  };
+  actions['do-edit-date'] = function (el) {
+    var kind = el.getAttribute('data-kind'), id = el.getAttribute('data-id');
+    var dv = val('ed-date'), tv = val('ed-time') || '00:00';
+    if (!dv) { toast('اختار التاريخ', true); return; }
+    var parts = dv.split('-'), tp = tv.split(':');
+    var ts = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), Number(tp[0] || 0), Number(tp[1] || 0), 0, 0).getTime();
+    if (!ts || isNaN(ts)) { toast('تاريخ غير صالح', true); return; }
+    try { C.editDate(S, kind, id, ts); } catch (e) { toast(e.message || 'مش قادر أعدّل', true); return; }
+    closeModal(); refresh(); toast('اتعدل التاريخ');
+  };
   actions['open-invoice'] = function (el) { ui.invId = el.getAttribute('data-id'); go('invoice/' + ui.invId); };
 
   document.addEventListener('click', function (ev) {
@@ -2069,6 +2125,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     h += '<button class="btn" data-act="print-inv" data-id="' + sale.id + '">طباعة</button>';
     h += '<button class="btn ghost" data-act="share-inv" data-id="' + sale.id + '">مشاركة صورة</button>';
     h += '</div>';
+    h += '<div class="row-btns"><button class="btn dark" data-act="edit-date" data-kind="sale" data-id="' + sale.id + '">تعديل التاريخ</button></div>';
     h += '<div class="card"><div class="card-h"><h3>تفاصيل</h3></div>';
     h += '<div class="tiny">الربح من الفاتورة: <b style="color:#7de0b0">' + money(sale.profit) + '</b></div>';
     if (sale.payment === 'credit') h += '<div class="tiny" style="margin-top:4px">آجل — مدفوع ' + money(sale.paid) + ' · الباقي ' + money(C.saleNetDue(S(), sale)) + '</div>';
@@ -2289,7 +2346,10 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
 
   function prodRows() {
     var list = filteredProducts();
-    if (!list.length) return '<div class="empty">مفيش أصناف هنا.<br>اضغط "إضافة صنف" وابدأ.</div>';
+    if (!list.length) {
+      if ((ui.stockSearch || '').trim()) return '<div class="empty">مفيش نتايج للبحث "' + esc(ui.stockSearch.trim()) + '".<br>جرّب كلمة تانية أو امسح البحث.</div>';
+      return '<div class="empty">مفيش أصناف هنا.<br>اضغط "إضافة صنف" وابدأ.</div>';
+    }
     var h = '<div class="list">';
     list.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }).forEach(function (p) {
       var q = C.availableQty(p);
@@ -2800,6 +2860,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
           '<div class="item-t">' + esc(e.title) + '</div>' +
           '<div class="item-s">' + esc(e.category || 'عام') + ' · ' + C.fmtDT(e.ts) + (e.box === 'repair' ? ' · صيانة' : '') + '</div></div>' +
           '<div class="item-v" style="color:#ff9aa2"><span dir="ltr">-' + C.fmt(e.amount) + '</span></div>' +
+          '<button class="icon-btn" data-act="edit-date" data-kind="expense" data-id="' + e.id + '" title="تعديل التاريخ">✎</button>' +
           '<button class="icon-btn" data-act="del-expense" data-id="' + e.id + '">✕</button></div>';
       });
       h += '</div>';
@@ -2834,6 +2895,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
           '<div class="item-s">' + esc(r.fault || '') + ' · ' + C.fmtDT(r.ts) + (due > 0 ? ' · باقي ' + C.fmt(due) : '') + '</div></div>' +
           '<div class="item-v">' + C.fmt(r.price) + '</div></div>';
         h += '<div class="row-btns" style="margin:-4px 0 4px">';
+        h += '<button class="btn sm dark" data-act="edit-date" data-kind="repair" data-id="' + r.id + '">تعديل التاريخ</button>';
         if (r.status === 'open') {
           if (due > 0) h += '<button class="btn sm ghost" data-act="pay-repair" data-id="' + r.id + '">تحصيل</button>';
           h += '<button class="btn sm dark" data-act="deliver-repair" data-id="' + r.id + '">تسليم</button>';
