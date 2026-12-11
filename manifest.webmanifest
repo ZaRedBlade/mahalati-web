@@ -1,6 +1,6 @@
 {
-  "name": "محلّي — محاسبة محل الموبايلات",
-  "short_name": "محلّي",
+  "name": "Ahmed Fayez — محاسبة المحل",
+  "short_name": "Ahmed Fayez",
   "description": "برنامج محاسبة لمحلات الموبايلات: بيع، مخزن بالـIMEI، آجل، صيانة، خزنة، تقارير. شغال أوفلاين والبيانات على الجهاز.",
   "start_url": "./index.html",
   "scope": "./",
@@ -12,10 +12,22 @@
   "theme_color": "#0B0B0F",
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
