@@ -248,7 +248,9 @@ textarea{min-height:70px;resize:vertical}
 
 /* ---------- شاشة التفعيل ---------- */
 body.locked .tabbar { display: none !important; }
-.lic-wrap { max-width: 460px; margin: 0 auto; padding: 22px 14px 40px; text-align: center; }
+.lic-wrap { max-width: 460px; margin: 0 auto; padding: 30px 14px 40px; text-align: center; }
+.locked .lic-wrap { padding-top: 96px; }
+.locked .lic-title { margin-top: 6px; }
 .lic-logo { width: 68px; height: 68px; margin: 8px auto 10px; border-radius: 20px; display: flex; align-items: center; justify-content: center;
   font-weight: 800; font-size: 24px; color: #14110a; background: linear-gradient(160deg, #F0D27A, #D4AF37); box-shadow: 0 6px 18px rgba(212,175,55,.25); }
 .lic-title { margin: 0; font-size: 22px; color: #F0D27A; }
