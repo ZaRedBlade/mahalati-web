@@ -517,6 +517,12 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (msg) h += '<div class="lic-msg' + (isErr ? ' err' : '') + '">' + msg + '</div>';
     if (r && r.code && r.code !== 'ok' && !msg) h += '<div class="lic-msg err">' + (r.reason || '') + '</div>';
     h += '</div>';
+    h += '<div class="card lic-card">';
+    h += '<div class="lic-label">عندك نسخة احتياطية؟</div>';
+    h += '<div class="tiny">لو غيّرت الموبايل أو بياناتك اتمسحت، استرجع نسختك الأول وبعدين فعّل البرنامج.</div>';
+    h += '<input type="file" id="lic-imp" class="lic-file" accept="application/json,.json">';
+    h += '<div id="lic-imp-msg" class="lic-msg"></div>';
+    h += '</div>';
     h += '<div class="tiny lic-foot">البيانات بتاعتك محفوظة على الجهاز ومش بتتمسح لو المفتاح انتهى.</div>';
     h += '</div>';
     return h;
@@ -535,6 +541,35 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     if (bar) bar.style.display = '';
     document.body.classList.remove('locked');
   }
+
+  /* ---------- استيراد نسخة قبل التفعيل ---------- */
+  function importBackup(file) {
+    function say(t, err) {
+      var msg = document.getElementById('lic-imp-msg');
+      if (msg) { msg.textContent = t; msg.className = 'lic-msg' + (err ? ' err' : ''); }
+    }
+    if (!file) return;
+    if (!global.App || !global.App.__setState) { say('مش قادر أفتح الملف دلوقتي', true); return; }
+    var rd = new FileReader();
+    rd.onload = function () {
+      var st;
+      try { st = JSON.parse(String(rd.result)); } catch (e) { say('الملف مش نسخة صالحة', true); return; }
+      if (!st || !st.settings || !st.products) { say('الملف مش نسخة صالحة', true); return; }
+      var n = (st.sales || []).length, pr = (st.products || []).length;
+      if (!global.confirm('استعادة النسخة؟ البيانات الحالية على الجهاز هتتبدل.')) { say('اتلغى الاستيراد', true); return; }
+      global.App.__setState(st);
+      global.App.refresh();
+      say('اترجعت النسخة: ' + pr + ' صنف و' + n + ' فاتورة. فعّل البرنامج عشان تدخل.', false);
+    };
+    rd.onerror = function () { say('مش قادر أقرا الملف', true); };
+    rd.readAsText(file);
+  }
+
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (!el || el.id !== 'lic-imp') return;
+    importBackup(el.files && el.files[0]);
+  });
 
   /* ---------- إعادة الفحص ---------- */
   var timer = null;
@@ -568,6 +603,7 @@ global.MHLVerify = { checkKey: checkKey, ed25519Verify: ed25519Verify, PUBLIC_KE
     unlock: unlock,
     watch: watch,
     lockHTML: lockHTML,
+    importBackup: importBackup,
     _machineCodeFor: machineCodeFor,
     _sha256Sync: sha256Sync,
     _base32: base32
